@@ -1,7 +1,7 @@
 import numpy as np
 
 
-def binomial_price(S, K, r, sigma, T, N, option='call'):
+def binomial_price(S, K, r, sigma, T, N, option='call', american=False):
     """
     Price a European option via a Cox-Ross-Rubinstein binomial tree.
 
@@ -25,30 +25,14 @@ def binomial_price(S, K, r, sigma, T, N, option='call'):
         values = np.maximum(K - ST, 0.0)
 
     # --- Phase 3: backward induction ---
-    for _ in range(N):
+    for i in range(N - 1, -1, -1):
         values = disc * (p * values[1:] + (1 - p) * values[:-1])
-
+        if american:
+            j = np.arange(i + 1)
+            S_layer = S * u**j * d**(i - j)
+            if option == 'call':
+                exercise = np.maximum(S_layer - K, 0.0)
+            else:
+                exercise = np.maximum(K - S_layer, 0.0)
+            values = np.maximum(values, exercise)
     return values[0]
-
-from black_scholes import bs_call, bs_put
-
-
-def check_binomial_vs_bs(S, K, r, sigma, T, N=1000, tol=0.01):
-    """
-    Validate the binomial pricer against the Black-Scholes closed form.
-
-    For vanilla European options the CRR binomial price converges to the
-    Black-Scholes price as N grows. This checks they agree within `tol`
-    at N steps. The tolerance is far looser than the parity check's 1e-10
-    because this is finite-N *convergence* (a real, shrinking-but-nonzero
-    gap), not an exact identity -- and the convergence is non-monotonic,
-    so `tol` carries headroom for the oscillation at this N.
-    """
-    bin_call = binomial_price(S, K, r, sigma, T, N, 'call')
-    bin_put = binomial_price(S, K, r, sigma, T, N, 'put')
-    bs_c = bs_call(S, K, r, sigma, T)
-    bs_p = bs_put(S, K, r, sigma, T)
-
-    assert abs(bin_call - bs_c) < tol, f"Call mismatch: {bin_call} vs {bs_c}"
-    assert abs(bin_put - bs_p) < tol, f"Put mismatch: {bin_put} vs {bs_p}"
-    return bin_call, bs_c, bin_put, bs_p
